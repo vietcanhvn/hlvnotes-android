@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Nextcloud Notes - Android Client
+  ~
+  ~ SPDX-FileCopyrightText: 2015-2024 Nextcloud GmbH and Nextcloud contributors
+  ~ SPDX-FileCopyrightText: 2015-2022 Stefan Niedermann <info@niedermann.it>
+  ~ SPDX-FileCopyrightText: 2020 Thore Goebel <goebel.thore@gmail.com>
+  ~ SPDX-FileCopyrightText: 2017 Daniel Bailey <dan0xii@users.noreply.github.com>
+  ~ SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<resources>
+    <!-- Colors -->
+
+    <color name="primary">#ffffff</color>
+    <color name="accent">#121212</color>
+    <color name="danger">#d40000</color>
+    <color name="text_color">#333333</color>
+    <color name="bg_fallback_highlight">#616161</color>
+    <color name="fg_inverse">#FFFFFF</color>
+    <color name="highlight_textColor_Warning">#e53935</color>
+
+    <color name="defaultBrand">#207184</color>
+    <color name="secondary_text_color">#666666</color>
+
+    <color name="cursorHandles">#555566</color>
+    <color name="defaultTextHighlightBackground">#2233334a</color>
+
+    <color name="bg_highlighted">#eee</color>
+    <color name="bg_normal">@color/primary</color>
+    <color name="bg_attention">#d40000</color>
+    <color name="bg_warning">#ffcc00</color>
+    <color name="fg_default">#000000</color>
+    <color name="fg_default_selection">#333333</color>
+    <color name="fg_default_low">#666666</color>
+    <color name="fg_default_high">#cccccc</color>
+    <color name="fg_secondary">#999999</color>
+    <color name="fg_contrast">#ffffff</color>
+    <color name="nc_grey">#ededed</color>
+    <color name="icon_on_nc_grey">#000000</color>
+    <color name="grey600">#757575</color>
+    <color name="icon_color_default">@color/grey600</color>
+
+    <color name="category_background">@color/bg_normal</color>
+    <color name="category_border">@color/defaultBrand</color>
+
+    <color name="appbar">@android:color/white</color>
+
+    <color name="widget_background">#ddffffff</color>
+    <color name="widget_foreground">#222222</color>
+
+    <color name="action_mode_background">#ededed</color>
+    <color name="fontAppbar">#666666</color>
+    <color name="transparent">#00000000</color>
+    <color name="secondary_button_background_color">#D6D7D7</color>
+    <color name="secondary_button_text_color">#000000</color>
+    <color name="primary_button_text_color">#ffffff</color>
+    <color name="online">#2D7B41</color>
+    <color name="busy">#DB0606</color>
+    <color name="offline">@color/high_emphasis_text</color>
+
+    <color name="category_widget_background">@color/transparent</color>
+</resources>

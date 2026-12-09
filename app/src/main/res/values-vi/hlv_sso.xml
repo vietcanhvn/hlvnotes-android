@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+  ~ SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<resources>
+    <string name="nextcloud_files_app_not_installed_title">Chưa cài HaiLua Files</string>
+    <string name="nextcloud_files_app_not_installed_message">HaiLua Notes đăng nhập thông qua ứng dụng HaiLua Files. Vui lòng cài HaiLua Files và đăng nhập ở đó trước.</string>
+    <string name="nextcloud_files_app_no_store_installed_title">Cần ứng dụng HaiLua Files</string>
+    <string name="nextcloud_files_app_no_store_installed_message">Vui lòng cài ứng dụng HaiLua Files trên thiết bị trước.</string>
+    <string name="nextcloud_files_app_account_not_found_message">Không tìm thấy tài khoản trong ứng dụng HaiLua Files</string>
+</resources>

@@ -1,0 +1,376 @@
+/*
+ * Nextcloud Notes - Android Client
+ *
+ * SPDX-FileCopyrightText: 2015-2025 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package it.niedermann.owncloud.notes.share.repository
+
+import android.content.Context
+import com.google.gson.Gson
+import com.google.gson.internal.LinkedTreeMap
+import com.nextcloud.android.sso.model.SingleSignOnAccount
+import com.owncloud.android.lib.common.utils.Log_OC
+import com.owncloud.android.lib.resources.shares.OCShare
+import com.owncloud.android.lib.resources.shares.ShareType
+import it.niedermann.owncloud.notes.R
+import it.niedermann.owncloud.notes.persistence.ApiProvider
+import it.niedermann.owncloud.notes.persistence.ApiResult
+import it.niedermann.owncloud.notes.persistence.NotesRepository
+import it.niedermann.owncloud.notes.persistence.entity.Note
+import it.niedermann.owncloud.notes.persistence.entity.ShareEntity
+import it.niedermann.owncloud.notes.share.model.CreateShareRequest
+import it.niedermann.owncloud.notes.share.model.CreateShareResponse
+import it.niedermann.owncloud.notes.share.model.ShareAttributesV1
+import it.niedermann.owncloud.notes.share.model.ShareAttributesV2
+import it.niedermann.owncloud.notes.share.model.UpdateSharePermissionRequest
+import it.niedermann.owncloud.notes.share.model.UpdateShareRequest
+import it.niedermann.owncloud.notes.share.model.toOCShareList
+import it.niedermann.owncloud.notes.shared.model.ApiVersion
+import it.niedermann.owncloud.notes.shared.model.Capabilities
+import it.niedermann.owncloud.notes.shared.model.NotesSettings
+import it.niedermann.owncloud.notes.shared.model.OcsResponse
+import it.niedermann.owncloud.notes.shared.util.StringConstants
+import it.niedermann.owncloud.notes.shared.util.extensions.getErrorMessage
+import it.niedermann.owncloud.notes.shared.util.extensions.toExpirationDateLong
+import org.json.JSONObject
+
+class ShareRepository(private val applicationContext: Context, private val account: SingleSignOnAccount) {
+
+    private val tag = "ShareRepository"
+    private val gson = Gson()
+    private val apiProvider: ApiProvider by lazy { ApiProvider.getInstance() }
+    private val notesRepository: NotesRepository by lazy {
+        NotesRepository.getInstance(
+            applicationContext
+        )
+    }
+
+    private fun getNotesPathResponseResult(): NotesSettings? {
+        val notesPathCall = notesRepository.getServerSettings(account, ApiVersion.API_VERSION_1_0)
+        val notesPathResponse = notesPathCall.execute()
+        return notesPathResponse.body()
+    }
+
+    private fun getNotePath(note: Note): String? {
+        val notesPathResponseResult = getNotesPathResponseResult() ?: return null
+        val notesPath = notesPathResponseResult.notesPath
+        val notesSuffix = notesPathResponseResult.fileSuffix
+        return if (note.category.isEmpty()) {
+            StringConstants.PATH + notesPath + StringConstants.PATH + note.title + notesSuffix
+        } else {
+            StringConstants.PATH + notesPath + StringConstants.PATH + note.category + StringConstants.PATH +
+                note.title +
+                notesSuffix
+        }
+    }
+
+    fun getCapabilities(): Capabilities = notesRepository.capabilities
+
+    // region API calls
+    fun fetchSharesForNotesAndSaveShareEntities() {
+        val notesPathResponseResult = getNotesPathResponseResult() ?: return
+        val notesPath = notesPathResponseResult.notesPath
+        val remotePath = "/$notesPath"
+
+        val shareAPI = apiProvider.getShareAPI(applicationContext, account)
+        val call = shareAPI.fetchSharesForSpecificNote(remotePath)
+        val entities = arrayListOf<ShareEntity>()
+
+        try {
+            if (call != null) {
+                val respOCS = call["ocs"] as? LinkedTreeMap<*, *>
+                val respData = respOCS?.getList("data")
+                respData?.forEach { data ->
+                    val map = data as? LinkedTreeMap<*, *>
+                    val id = map?.get("id") as? String
+                    val note = map?.get("note") as? String
+                    val path = map?.get("path") as? String
+                    val fileTarget = map?.get("file_target") as? String
+                    val shareWith = map?.get("share_with") as? String
+                    val shareWithDisplayName = map?.get("share_with_displayname") as? String
+                    val uidFileOwner = map?.get("uid_file_owner") as? String
+                    val displayNameFileOwner = map?.get("displayname_file_owner") as? String
+                    val uidOwner = map?.get("uid_owner") as? String
+                    val displayNameOwner = map?.get("displayname_owner") as? String
+                    val url = map?.get("url") as? String
+                    val expirationDateString = map?.get("expiration") as? String
+                    val permissions = map?.get("permissions") as? Double
+                    val attributes = map?.get("attributes") as? String
+
+                    id?.toInt()?.let {
+                        val entity = ShareEntity(
+                            id = it,
+                            note = note,
+                            path = path,
+                            file_target = fileTarget,
+                            share_with = shareWith,
+                            share_with_displayname = shareWithDisplayName,
+                            uid_file_owner = uidFileOwner,
+                            displayname_file_owner = displayNameFileOwner,
+                            uid_owner = uidOwner,
+                            displayname_owner = displayNameOwner,
+                            url = url,
+                            expiration_date = expirationDateString?.toExpirationDateLong(),
+                            permissions = permissions,
+                            attributes = attributes
+                        )
+
+                        entities.add(entity)
+                    }
+                }
+
+                notesRepository.addShareEntities(entities)
+            }
+        } catch (e: Exception) {
+            Log_OC.d(tag, "Exception while getSharesForSpecificNote: $e")
+        }
+    }
+
+    fun getShareByPathAndDisplayName(share: OCShare): ShareEntity? {
+        return notesRepository.getShareByPathAndDisplayName(share)
+    }
+
+    fun isAllowDownloadAndSync(share: OCShare): Boolean {
+        val entity = getShareByPathAndDisplayName(share)
+        val attributes = entity?.attributes ?: return false
+        val capabilities = notesRepository.capabilities
+        val shouldUseShareAttributesV2 = (capabilities.nextcloudMajorVersion?.toInt() ?: 0) >= 30
+        return if (shouldUseShareAttributesV2) {
+            ShareAttributesV2.getAttributes(attributes).first().value
+        } else {
+            ShareAttributesV1.getAttributes(attributes).first().enabled
+        }
+    }
+
+    private fun LinkedTreeMap<*, *>.getList(key: String): ArrayList<*>? = this[key] as? ArrayList<*>
+
+    /**
+     * Searches for potential share recipients (sharees).
+     *
+     * Queries the server for users, groups, remotes, emails, circles, and rooms that match the provided criteria.
+     *
+     * @param searchString Query string.
+     * @param page Page number for paginated results.
+     * @param perPage Number of results to return per page.
+     * @return [ArrayList] of [JSONObject]s representing the share recipients.
+     */
+    fun getSharees(searchString: String, page: Int, perPage: Int): ArrayList<JSONObject> {
+        val shareAPI = apiProvider.getShareAPI(applicationContext, account)
+        val call = shareAPI.fetchSharees(
+            search = searchString,
+            page = page.toString(),
+            perPage = perPage.toString()
+        )
+        return if (call != null) {
+            val respOCS = call["ocs"] as? LinkedTreeMap<*, *>
+            val respData = respOCS?.get("data") as? LinkedTreeMap<*, *>
+            val respExact = respData?.get("exact") as? LinkedTreeMap<*, *>
+
+            val respExactUsers = respExact?.getList("users")
+            val respExactGroups = respExact?.getList("groups")
+            val respExactRemotes = respExact?.getList("remotes")
+            val respExactEmails = respExact?.getList("emails")
+            val respExactCircles =
+                respExact?.takeIf { it.containsKey("circles") }?.getList("circles")
+            val respExactRooms = respExact?.takeIf { it.containsKey("rooms") }?.getList("rooms")
+
+            val respPartialUsers = respData?.getList("users")
+            val respPartialGroups = respData?.getList("groups")
+            val respPartialRemotes = respData?.getList("remotes")
+            val respPartialCircles =
+                respData?.takeIf { it.containsKey("circles") }?.getList("circles")
+            val respPartialRooms = respData?.takeIf { it.containsKey("rooms") }?.getList("rooms")
+
+            val jsonResults = listOfNotNull(
+                respExactUsers,
+                respExactGroups,
+                respExactRemotes,
+                respExactRooms,
+                respExactEmails,
+                respExactCircles,
+                respPartialUsers,
+                respPartialGroups,
+                respPartialRemotes,
+                respPartialRooms,
+                respPartialCircles
+            )
+
+            return jsonResults.flatMap { jsonResult ->
+                jsonResult.map { linkedTreeMap ->
+                    JSONObject(gson.toJson(linkedTreeMap))
+                }
+            }.toCollection(ArrayList())
+        } else {
+            ArrayList()
+        }
+    }
+
+    fun fetchSharesFromNote(note: Note): List<OCShare> {
+        val sharesWithMe = fetchShares(note, sharedWithMe = true)
+        val sharesWithOthers = fetchShares(note, sharedWithMe = false)
+        return sharesWithOthers + sharesWithMe
+    }
+
+    private fun fetchShares(note: Note, sharedWithMe: Boolean): List<OCShare> {
+        val api = apiProvider.getShareAPI(applicationContext, account)
+        val path = getNotePath(note) ?: return emptyList()
+        val call = api.fetchSharesFromNote(path, sharedWithMe)
+        val response = call.execute()
+
+        return try {
+            if (response.isSuccessful) {
+                val body = response.body()
+                Log_OC.d(tag, "Response successful: $body")
+                body?.ocs?.data?.toOCShareList() ?: emptyList()
+            } else {
+                val errorBody = response.errorBody()?.string()
+                Log_OC.d(tag, "Response failed: $errorBody")
+                emptyList()
+            }
+        } catch (e: Exception) {
+            Log_OC.d(tag, "Exception while getting share from note: ", e)
+            emptyList()
+        }
+    }
+
+    fun removeShare(share: OCShare, note: Note): Boolean {
+        val shareAPI = apiProvider.getShareAPI(applicationContext, account)
+
+        return try {
+            val call = shareAPI.removeShare(share.id)
+            val response = call.execute()
+            if (response.isSuccessful) {
+                if (share.shareType != null && share.shareType == ShareType.PUBLIC_LINK) {
+                    note.setIsShared(false)
+                    updateNote(note)
+                }
+
+                // delete previously stored shared
+                notesRepository.deleteShareById(share.id.toInt())
+
+                Log_OC.d(tag, "Share removed successfully.")
+            } else {
+                Log_OC.d(tag, "Failed to remove share: ${response.errorBody()?.string()}")
+            }
+            response.isSuccessful
+        } catch (e: Exception) {
+            Log_OC.d(tag, "Exception while removing share", e)
+            false
+        }
+    }
+
+    /**
+     * Updates an existing share.
+     *
+     * @param shareId The id of the share to update.
+     * @param requestBody The [UpdateShareRequest] containing the new share attributes.
+     * @return An [ApiResult] with the server response [OcsResponse] on success, or an error result on failure.
+     */
+    fun updateShare(shareId: Long, requestBody: UpdateShareRequest): ApiResult<OcsResponse<CreateShareResponse>?> {
+        val shareAPI = apiProvider.getShareAPI(applicationContext, account)
+        val call = shareAPI.updateShare(shareId, requestBody)
+        val response = call.execute()
+        return try {
+            if (response.isSuccessful) {
+                Log_OC.d(tag, "Share updated successfully: ${response.body()}")
+                ApiResult.Success(
+                    data = response.body(),
+                    message = applicationContext.getString(R.string.note_share_created)
+                )
+            } else {
+                val message = response.errorBody()?.string()
+                Log_OC.d(tag, "Failed to update share: $message")
+                ApiResult.Error(message = message ?: "")
+            }
+        } catch (e: Exception) {
+            Log_OC.d(tag, "Exception while updating share", e)
+            ApiResult.Error(message = e.message ?: "")
+        }
+    }
+
+    fun updateNote(note: Note) = notesRepository.updateNote(note)
+
+    @JvmOverloads
+    fun addShare(
+        note: Note,
+        shareType: ShareType,
+        shareWith: String,
+        publicUpload: String = "false",
+        password: String = "",
+        permissions: Int = 0,
+        shareNote: String = "",
+        attributes: String = "[]"
+    ): ApiResult<OcsResponse<CreateShareResponse>?> {
+        val defaultErrorMessage =
+            applicationContext.getString(R.string.note_share_activity_cannot_created)
+        val notesPathCall = notesRepository.getServerSettings(account, ApiVersion.API_VERSION_1_0)
+        val notesPathResponse = notesPathCall.execute()
+        val notesPathResponseResult =
+            notesPathResponse.body() ?: return ApiResult.Error(message = defaultErrorMessage)
+        val notesPath = notesPathResponseResult.notesPath
+        val notesSuffix = notesPathResponseResult.fileSuffix
+
+        val requestBody = CreateShareRequest(
+            path = StringConstants.PATH + notesPath + StringConstants.PATH + note.title + notesSuffix,
+            shareType = shareType.value,
+            shareWith = shareWith,
+            publicUpload = publicUpload,
+            password = password,
+            permissions = permissions,
+            note = shareNote,
+            attributes = attributes
+        )
+
+        val shareAPI = apiProvider.getShareAPI(applicationContext, account)
+        val call = shareAPI.addShare(request = requestBody)
+        val response = call.execute()
+
+        return try {
+            if (response.isSuccessful) {
+                val createShareResponse = response.body()
+                Log_OC.d(tag, "Response successful: $createShareResponse")
+                ApiResult.Success(
+                    data = createShareResponse,
+                    message = applicationContext.getString(R.string.note_share_created)
+                )
+            } else {
+                val errorMessage = response.getErrorMessage() ?: return ApiResult.Error(message = defaultErrorMessage)
+                Log_OC.d(tag, "Response failed: $errorMessage")
+                ApiResult.Error(message = errorMessage)
+            }
+        } catch (e: Exception) {
+            Log_OC.d(tag, "Exception while creating share", e)
+            ApiResult.Error(message = defaultErrorMessage)
+        }
+    }
+
+    /**
+     * Updates the permissions for an existing share.
+     *
+     * @param shareId The id of the share to update.
+     * @param permissions The new permission level to set
+     * @return An [ApiResult] containing the server response [OcsResponse] with the updated share details on success,
+     * or an error message on failure.
+     */
+    fun updateSharePermission(shareId: Long, permissions: Int? = null): ApiResult<OcsResponse<CreateShareResponse>?> {
+        val shareAPI = apiProvider.getShareAPI(applicationContext, account)
+        val requestBody = UpdateSharePermissionRequest(permissions = permissions)
+
+        return try {
+            val call = shareAPI.updateSharePermission(shareId, requestBody)
+            val response = call.execute()
+            if (response.isSuccessful) {
+                Log_OC.d(tag, "Share updated successfully: ${response.body()}")
+                ApiResult.Success(response.body())
+            } else {
+                Log_OC.d(tag, "Failed to update share: ${response.errorBody()?.string()}")
+                ApiResult.Error(message = response.getErrorMessage() ?: "", code = null)
+            }
+        } catch (e: Exception) {
+            Log_OC.d(tag, "Exception while updating share", e)
+            ApiResult.Error(message = e.message ?: "", code = null)
+        }
+    }
+    // endregion
+}

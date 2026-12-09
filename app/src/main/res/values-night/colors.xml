@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Nextcloud Notes - Android Client
+  ~
+  ~ SPDX-FileCopyrightText: 2017-2024 Nextcloud GmbH and Nextcloud contributors
+  ~ SPDX-FileCopyrightText: 2019-2022 Stefan Niedermann <info@niedermann.it>
+  ~ SPDX-FileCopyrightText: 2020 Thore Goebel <goebel.thore@gmail.com>
+  ~ SPDX-FileCopyrightText: 2017 Daniel Bailey <dan0xii@users.noreply.github.com>
+  ~ SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<resources>
+    <!-- Colors -->
+
+    <color name="primary">#121212</color>
+    <color name="accent">#f5f5f5</color>
+    <color name="text_color">#E3E3E3</color>
+
+    <color name="cursorHandles">#eee5e5ee</color>
+    <color name="defaultTextHighlightBackground">#55eeeeff</color>
+    <color name="secondary_text_color">#A5A5A5</color>
+    <color name="bg_fallback_highlight">#737373</color>
+
+    <color name="bg_highlighted">#2a2a2a</color>
+    <color name="bg_normal">@color/primary</color>
+    <color name="bg_attention">#ff3333</color>
+    <color name="fg_default">#eeeeee</color>
+    <color name="fg_default_selection">#cccccc</color>
+    <color name="fg_default_low">#aaaaaa</color>
+    <color name="fg_default_high">#757575</color>
+    <color name="fg_contrast">#000000</color>
+
+    <color name="appbar">#212121</color>
+
+    <color name="category_background">@color/defaultBrand</color>
+
+    <color name="widget_background">#dd000000</color>
+    <color name="widget_foreground">#d8d8d8</color>
+
+    <color name="nc_grey">#222222</color>
+    <color name="icon_on_nc_grey">#ffffff</color>
+
+    <color name="action_mode_background">#1E1E1E</color>
+    <color name="fontAppbar">@android:color/white</color>
+    <color name="primary_button_text_color">#000000</color>
+
+    <color name="category_widget_background">@color/material_dynamic_secondary20</color>
+    <color name="category_border">@color/transparent</color>
+</resources>
